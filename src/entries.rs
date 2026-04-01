@@ -108,10 +108,7 @@ impl<T, B: BackingStoreT> FullEntry<T, B> {
                 memory: None,
                 stored: OnceLock::from(store.register(key, path)?),
             })),
-            meta: Arc::new(EntryMetadata {
-                key: parking_lot::RwLock::new(key),
-                in_memory: Notify::new(),
-            }),
+            meta: Arc::new(EntryMetadata { key: parking_lot::RwLock::new(key), in_memory: Notify::new() }),
         })
     }
 }
@@ -279,11 +276,7 @@ impl<T: Send + Sync + 'static, B: Strategy<T>> FullEntry<T, B> {
         })
     }
 
-    pub(super) fn blocking_persist(
-        &self,
-        store: &Arc<BackingStore<B>>,
-        path: &TrackedPath<B::PersistPath>,
-    ) {
+    pub(super) fn blocking_persist(&self, store: &Arc<BackingStore<B>>, path: &TrackedPath<B::PersistPath>) {
         let guard = self.backing.blocking_read();
         let token = Arc::clone(guard.blocking_store(store, *self.meta.key.try_read().unwrap()));
         drop(guard);
@@ -297,11 +290,7 @@ struct Backing<T, B: BackingStoreT> {
 }
 
 impl<T, B: Strategy<T>> Backing<T, B> {
-    fn blocking_store(
-        &self,
-        store: &Arc<BackingStore<B>>,
-        key: Uuid,
-    ) -> &Arc<backing_store::Token<B>> {
+    fn blocking_store(&self, store: &Arc<BackingStore<B>>, key: Uuid) -> &Arc<backing_store::Token<B>> {
         self.stored.get_or_init(|| {
             let data = self.memory.as_ref().unwrap();
             store.store(key, data)
