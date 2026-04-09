@@ -16,6 +16,7 @@ use uuid::Uuid;
 mod entries;
 
 pub mod backing_store;
+pub mod codec;
 pub mod convenience;
 #[cfg(feature = "fbstore")]
 pub mod fbstore;

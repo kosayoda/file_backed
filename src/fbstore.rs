@@ -1,4 +1,6 @@
 use std::fs::{self, File};
+#[allow(unused_imports)]
+use std::io::{Read, Write};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
@@ -8,6 +10,7 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 use crate::backing_store::{BackingStoreT, Strategy};
+pub use crate::codec::Codec;
 
 /// An implementation of [`BackingStoreT`] and [`Strategy`] that uses the
 /// local filesystem for storage.
@@ -22,17 +25,6 @@ pub struct FBStore<C> {
     path: PreparedPath,
 }
 
-/// Trait defining how to encode and decode a type `T` for storage.
-///
-/// Used by [`FBStore`] to handle serialization to/from files.
-pub trait Codec<T>: Send + Sync + 'static {
-    /// Encodes the `data` and writes it to the provided `file`.
-    fn encode(&self, data: &T, file: &mut File) -> anyhow::Result<()>;
-
-    /// Reads from the `file` and decodes it back into an instance of `T`.
-    fn decode(&self, file: &mut File) -> anyhow::Result<T>;
-}
-
 /// A [`Codec`] implementation using the `bincode` crate.
 ///
 /// Requires the `bincodec` feature flag.
@@ -42,15 +34,43 @@ pub struct BinCodec;
 
 #[cfg(feature = "bincodec")]
 impl<T: serde::Serialize + serde::de::DeserializeOwned> Codec<T> for BinCodec {
-    /// Encodes `data` using `bincode` (legacy config) into the `file`.
-    fn encode(&self, data: &T, file: &mut File) -> anyhow::Result<()> {
-        bincode::serde::encode_into_std_write(data, file, bincode::config::legacy())?;
+    /// Encodes `data` using `bincode` (legacy config) into the writer.
+    fn encode(&self, data: &T, writer: &mut dyn Write) -> anyhow::Result<()> {
+        // bincode requires W: Sized, so wrap the trait object in a sized adapter
+        bincode::serde::encode_into_std_write(data, &mut SizedWriter(writer), bincode::config::legacy())?;
         Ok(())
     }
 
-    /// Decodes data from `file` into `T` using `bincode` (legacy config).
-    fn decode(&self, file: &mut File) -> anyhow::Result<T> {
-        Ok(bincode::serde::decode_from_std_read(file, bincode::config::legacy())?)
+    /// Decodes data from the reader into `T` using `bincode` (legacy config).
+    fn decode(&self, reader: &mut dyn Read) -> anyhow::Result<T> {
+        // bincode requires R: Sized, so wrap the trait object in a sized adapter
+        Ok(bincode::serde::decode_from_std_read(
+            &mut SizedReader(reader),
+            bincode::config::legacy(),
+        )?)
+    }
+}
+
+#[cfg(feature = "bincodec")]
+struct SizedWriter<'a>(&'a mut dyn Write);
+
+#[cfg(feature = "bincodec")]
+impl Write for SizedWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[cfg(feature = "bincodec")]
+struct SizedReader<'a>(&'a mut dyn Read);
+
+#[cfg(feature = "bincodec")]
+impl Read for SizedReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
     }
 }
 
@@ -63,21 +83,17 @@ pub struct ProstCodec;
 
 #[cfg(feature = "prostcodec")]
 impl<T: Default + prost::Message> Codec<T> for ProstCodec {
-    /// Encodes the prost `Message` `data` into its byte representation and writes it to `file`.
-    fn encode(&self, data: &T, file: &mut File) -> anyhow::Result<()> {
-        use std::io::Write;
-
+    /// Encodes the prost `Message` `data` into its byte representation and writes it to the writer.
+    fn encode(&self, data: &T, writer: &mut dyn Write) -> anyhow::Result<()> {
         let bytes = data.encode_to_vec();
-        file.write_all(&bytes)?;
+        writer.write_all(&bytes)?;
         Ok(())
     }
 
-    /// Reads all bytes from `file` and decodes them into a prost `Message` `T`.
-    fn decode(&self, file: &mut File) -> anyhow::Result<T> {
-        use std::io::Read;
-
+    /// Reads all bytes from the reader and decodes them into a prost `Message` `T`.
+    fn decode(&self, reader: &mut dyn Read) -> anyhow::Result<T> {
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
+        reader.read_to_end(&mut bytes)?;
         Ok(T::decode(&*bytes)?)
     }
 }
