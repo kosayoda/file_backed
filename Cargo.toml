@@ -27,10 +27,13 @@ serde = { version = "1.0.219", optional = true }
 
 prost = { version = "0.14", optional = true }
 
+redb = { version = "2", optional = true }
+
 [features]
 fbstore = ["dep:nix", "dep:walkdir", "tokio/fs"]
 bincodec = ["fbstore", "dep:bincode", "dep:serde"]
 prostcodec = ["fbstore", "dep:prost"]
+redb = ["dep:redb"]
 
 [dev-dependencies]
 futures = "0.3.31"

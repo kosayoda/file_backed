@@ -20,6 +20,8 @@ pub mod codec;
 pub mod convenience;
 #[cfg(feature = "fbstore")]
 pub mod fbstore;
+#[cfg(feature = "redb")]
+pub mod redb_store;
 
 use self::backing_store::{Strategy, TrackedPath};
 use self::entries::{FullEntry, LimitedEntry};
