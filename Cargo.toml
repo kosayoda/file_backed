@@ -33,7 +33,7 @@ redb = { version = "2", optional = true }
 fbstore = ["dep:nix", "dep:walkdir", "tokio/fs"]
 bincodec = ["fbstore", "dep:bincode", "dep:serde"]
 prostcodec = ["fbstore", "dep:prost"]
-redb = ["dep:redb"]
+redb = ["dep:redb", "dep:walkdir"]
 
 [dev-dependencies]
 futures = "0.3.31"
